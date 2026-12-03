@@ -24,6 +24,7 @@ import { hexToRgba } from '../../lib/ratingScale'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { Button } from '../ui/Button'
 import { TagSelect } from '../tags/TagSelect'
+import { TagBadge } from '../tags/TagBadge'
 
 ModuleRegistry.registerModules([AllCommunityModule])
 
@@ -32,6 +33,7 @@ interface PlayersGridProps {
   tags: Tag[]
   onRowRemoved: () => void
   onTagAssigned: () => void
+  readOnly?: boolean
 }
 
 function TagCellRenderer(props: { data?: PlayerRow; tags: Tag[]; onTagAssigned: () => void }) {
@@ -70,7 +72,7 @@ function RemoveCellRenderer(props: { data?: PlayerRow; onRequestRemove: (player:
   )
 }
 
-export function DesktopPlayersGrid({ rows, tags, onRowRemoved, onTagAssigned }: PlayersGridProps) {
+export function DesktopPlayersGrid({ rows, tags, onRowRemoved, onTagAssigned, readOnly = false }: PlayersGridProps) {
   const navigate = useNavigate()
   const gridRef = useRef<AgGridReact<PlayerRow>>(null)
   const [selectedRows, setSelectedRows] = useState<PlayerRow[]>([])
@@ -208,10 +210,13 @@ export function DesktopPlayersGrid({ rows, tags, onRowRemoved, onTagAssigned }: 
         sortable: false,
         filter: false,
         cellRenderer: (p: { data?: PlayerRow }) => (
-          <TagCellRenderer data={p.data} tags={tags} onTagAssigned={onTagAssigned} />
+          readOnly
+            ? <TagBadge tag={p.data?.tag ?? null} />
+            : <TagCellRenderer data={p.data} tags={tags} onTagAssigned={onTagAssigned} />
         ),
       },
-      {
+      // In sola lettura non esiste l'azione "Rimuovi": la colonna non viene creata.
+      ...(readOnly ? [] : [{
         headerName: '',
         colId: 'actions',
         minWidth: 100,
@@ -222,9 +227,9 @@ export function DesktopPlayersGrid({ rows, tags, onRowRemoved, onTagAssigned }: 
         cellRenderer: (p: { data?: PlayerRow }) => (
           <RemoveCellRenderer data={p.data} onRequestRemove={requestRemove} />
         ),
-      },
+      }] as ColDef<PlayerRow>[]),
     ],
-    [tags, onTagAssigned],
+    [tags, onTagAssigned, readOnly],
   )
 
   const defaultColDef = useMemo<ColDef>(
@@ -254,7 +259,7 @@ export function DesktopPlayersGrid({ rows, tags, onRowRemoved, onTagAssigned }: 
   return (
     <div className="flex h-full flex-col gap-3">
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-      {selectedRows.length > 0 && (
+      {!readOnly && selectedRows.length > 0 && (
         <div className="flex items-center justify-between rounded-md border border-border-subtle bg-bg-surface-hover px-4 py-2">
           <span className="text-sm text-text-secondary">
             {selectedRows.length} giocator{selectedRows.length === 1 ? 'e' : 'i'} selezionat
@@ -282,7 +287,7 @@ export function DesktopPlayersGrid({ rows, tags, onRowRemoved, onTagAssigned }: 
                   }
                 : undefined
             }
-            onRowClicked={(e) => {
+            onRowClicked={readOnly ? undefined : (e) => {
               // AG Grid dispatches rowClicked for any click inside the row,
               // including custom cell renderers with interactive elements
               // (il select dei tag, il bottone "Rimuovi"): React's
@@ -293,7 +298,7 @@ export function DesktopPlayersGrid({ rows, tags, onRowRemoved, onTagAssigned }: 
               if (e.data) navigate(`/players/${e.data.id}`)
             }}
             onSelectionChanged={(e: SelectionChangedEvent<PlayerRow>) => setSelectedRows(e.api.getSelectedRows())}
-            rowSelection={{
+            rowSelection={readOnly ? undefined : {
               mode: 'multiRow',
               checkboxes: true,
               headerCheckbox: true,
@@ -305,7 +310,7 @@ export function DesktopPlayersGrid({ rows, tags, onRowRemoved, onTagAssigned }: 
           />
         </div>
 
-      <ConfirmDialog
+      {!readOnly && <ConfirmDialog
         open={pendingRemoval !== null}
         title={dialogCopy.title}
         message={dialogCopy.message}
@@ -313,7 +318,7 @@ export function DesktopPlayersGrid({ rows, tags, onRowRemoved, onTagAssigned }: 
         busy={isRemoving}
         onConfirm={handleConfirmRemoval}
         onCancel={() => setPendingRemoval(null)}
-      />
+      />}
     </div>
   )
 }

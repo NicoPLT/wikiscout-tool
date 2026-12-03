@@ -7,6 +7,7 @@ import { LoginPage } from './pages/LoginPage'
 const DashboardPage = lazy(() => import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage })))
 const PlayerDetailPage = lazy(() => import('./pages/PlayerDetailPage').then((m) => ({ default: m.PlayerDetailPage })))
 const OneToWatchPage = lazy(() => import('./pages/OneToWatchPage').then((m) => ({ default: m.OneToWatchPage })))
+const LivePage = lazy(() => import('./pages/LivePage').then((m) => ({ default: m.LivePage })))
 
 function App() {
   return (
@@ -39,6 +40,8 @@ function App() {
               </ProtectedRoute>
             }
           />
+          {/* Pagina pubblica in sola lettura: fuori da ProtectedRoute, senza login. */}
+          <Route path="/live" element={<LivePage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         </Suspense>

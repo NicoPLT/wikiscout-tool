@@ -7,6 +7,8 @@ import { fetchUnseenWatchAlertCount } from '../../lib/watchAlertsApi'
 
 interface AppLayoutProps {
   onDataChanged?: () => void
+  // Pagina pubblica LIVE: nessuna chiamata autenticata, nessuna azione di scrittura.
+  readOnly?: boolean
 }
 
 // Nessun sistema di notifiche push: un poll leggero basta a tenere il
@@ -15,12 +17,14 @@ interface AppLayoutProps {
 // che gia' rifa' il fetch da zero).
 const UNSEEN_COUNT_POLL_MS = 5 * 60 * 1000
 
-export function AppLayout({ children, onDataChanged }: PropsWithChildren<AppLayoutProps>) {
+export function AppLayout({ children, onDataChanged, readOnly = false }: PropsWithChildren<AppLayoutProps>) {
   const { email, logout } = useAuth()
   const navigate = useNavigate()
   const [unseenCount, setUnseenCount] = useState(0)
 
   useEffect(() => {
+    // Il badge usa un endpoint autenticato: in modalita' LIVE non viene mai interrogato.
+    if (readOnly) return
     let cancelled = false
     function loadCount() {
       fetchUnseenWatchAlertCount()
@@ -41,7 +45,7 @@ export function AppLayout({ children, onDataChanged }: PropsWithChildren<AppLayo
       clearInterval(interval)
       window.removeEventListener('watch-alerts-seen', loadCount)
     }
-  }, [])
+  }, [readOnly])
 
   function handleLogout() {
     logout()
@@ -50,9 +54,9 @@ export function AppLayout({ children, onDataChanged }: PropsWithChildren<AppLayo
 
   return (
     <div className="flex h-dvh flex-col bg-bg-primary text-text-primary lg:flex-row">
-      <Sidebar onLogout={handleLogout} unseenWatchAlertCount={unseenCount} />
+      <Sidebar onLogout={handleLogout} unseenWatchAlertCount={unseenCount} readOnly={readOnly} />
       <div className="flex min-w-0 flex-1 flex-col">
-        <Header userEmail={email} onPlayerAdded={() => onDataChanged?.()} />
+        <Header userEmail={email} onPlayerAdded={() => onDataChanged?.()} readOnly={readOnly} />
         <main className="flex-1 overflow-auto p-4 pb-24 sm:p-6 sm:pb-24 lg:pb-6">{children}</main>
       </div>
     </div>

@@ -13,6 +13,7 @@ interface PlayersGridProps {
   tags: Tag[]
   onRowRemoved: () => void
   onTagAssigned: () => void
+  readOnly?: boolean
 }
 
 export function PlayersGrid(props: PlayersGridProps) {
@@ -35,8 +36,8 @@ export function PlayersGrid(props: PlayersGridProps) {
   }
   return <>
     {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-    <PlayersMobileList rows={props.rows} tags={props.tags} onTagAssigned={props.onTagAssigned} onRequestRemove={setPending} />
-    <ConfirmDialog open={pending !== null} title="Rimuovi giocatore" message={`Rimuovere ${pending?.full_name ?? ''} dalla watchlist?`}
-      busy={busy} onConfirm={remove} onCancel={() => setPending(null)} />
+    <PlayersMobileList rows={props.rows} tags={props.tags} onTagAssigned={props.onTagAssigned} onRequestRemove={setPending} readOnly={props.readOnly} />
+    {!props.readOnly && <ConfirmDialog open={pending !== null} title="Rimuovi giocatore" message={`Rimuovere ${pending?.full_name ?? ''} dalla watchlist?`}
+      busy={busy} onConfirm={remove} onCancel={() => setPending(null)} />}
   </>
 }

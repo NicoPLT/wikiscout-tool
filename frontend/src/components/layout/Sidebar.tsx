@@ -37,6 +37,8 @@ function LogoutIcon() {
 interface SidebarProps {
   onLogout: () => void
   unseenWatchAlertCount?: number
+  // Pagina pubblica LIVE: stessa struttura visiva, nessuna voce che richieda login.
+  readOnly?: boolean
 }
 
 const navLinkClass = ({ isActive }: { isActive: boolean }) =>
@@ -46,7 +48,7 @@ const navLinkClass = ({ isActive }: { isActive: boolean }) =>
       : 'text-text-secondary hover:bg-bg-surface-hover hover:text-text-primary'
   }`
 
-export function Sidebar({ onLogout, unseenWatchAlertCount = 0 }: SidebarProps) {
+export function Sidebar({ onLogout, unseenWatchAlertCount = 0, readOnly = false }: SidebarProps) {
   return (
     <aside
       className="fixed inset-x-0 bottom-0 z-40 flex h-16 flex-row items-center justify-around border-t border-border-subtle bg-bg-surface px-2 pb-[env(safe-area-inset-bottom)] lg:static lg:inset-auto lg:h-full lg:w-18 lg:flex-col lg:items-center lg:justify-between lg:border-r lg:border-t-0 lg:px-0 lg:py-5 lg:pb-5"
@@ -55,30 +57,40 @@ export function Sidebar({ onLogout, unseenWatchAlertCount = 0 }: SidebarProps) {
         <Logo iconOnly className="hidden lg:flex" />
 
         <nav className="flex w-full flex-row items-center justify-around gap-1 lg:w-auto lg:flex-col lg:justify-start lg:gap-2">
-          <NavLink to="/" end className={navLinkClass} title="Dashboard">
-            <GridIcon />
-          </NavLink>
-          <NavLink to="/one-to-watch" className={navLinkClass} title="One to Watch">
-            <FlameIcon />
-            {unseenWatchAlertCount > 0 && (
-              <span className="absolute right-1 top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-danger px-1 text-[10px] font-semibold text-text-primary lg:-right-1 lg:-top-1">
-                {unseenWatchAlertCount > 9 ? '9+' : unseenWatchAlertCount}
-              </span>
-            )}
-          </NavLink>
-          <button onClick={onLogout} title="Esci" className={`${navLinkClass({ isActive: false })} lg:hidden`}>
-            <LogoutIcon />
-          </button>
+          {readOnly ? (
+            <div className={navLinkClass({ isActive: true })} title="Watchlist LIVE" aria-current="page">
+              <GridIcon />
+            </div>
+          ) : (
+            <>
+              <NavLink to="/" end className={navLinkClass} title="Dashboard">
+                <GridIcon />
+              </NavLink>
+              <NavLink to="/one-to-watch" className={navLinkClass} title="One to Watch">
+                <FlameIcon />
+                {unseenWatchAlertCount > 0 && (
+                  <span className="absolute right-1 top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-danger px-1 text-[10px] font-semibold text-text-primary lg:-right-1 lg:-top-1">
+                    {unseenWatchAlertCount > 9 ? '9+' : unseenWatchAlertCount}
+                  </span>
+                )}
+              </NavLink>
+              <button onClick={onLogout} title="Esci" className={`${navLinkClass({ isActive: false })} lg:hidden`}>
+                <LogoutIcon />
+              </button>
+            </>
+          )}
         </nav>
       </div>
 
-      <button
-        onClick={onLogout}
-        title="Esci"
-        className="hidden h-10 w-10 items-center justify-center rounded-md text-text-secondary transition-colors hover:bg-bg-surface-hover hover:text-danger lg:flex"
-      >
-        <LogoutIcon />
-      </button>
+      {!readOnly && (
+        <button
+          onClick={onLogout}
+          title="Esci"
+          className="hidden h-10 w-10 items-center justify-center rounded-md text-text-secondary transition-colors hover:bg-bg-surface-hover hover:text-danger lg:flex"
+        >
+          <LogoutIcon />
+        </button>
+      )}
     </aside>
   )
 }

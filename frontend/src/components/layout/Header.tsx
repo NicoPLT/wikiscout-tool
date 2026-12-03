@@ -7,13 +7,15 @@ import { Logo } from '../Logo'
 interface HeaderProps {
   userEmail: string | null
   onPlayerAdded: () => void
+  // Pagina pubblica LIVE: niente ricerca/aggiunta giocatori ne' email dello scout.
+  readOnly?: boolean
 }
 
 function resultKey(player: PlayerSearchResult): string {
   return `${player.source}-${player.id ?? player.transfermarkt_id}`
 }
 
-export function Header({ userEmail, onPlayerAdded }: HeaderProps) {
+export function Header({ userEmail, onPlayerAdded, readOnly = false }: HeaderProps) {
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<PlayerSearchResult[]>([])
   const [isOpen, setIsOpen] = useState(false)
@@ -79,6 +81,18 @@ export function Header({ userEmail, onPlayerAdded }: HeaderProps) {
     } finally {
       setAddingKey(null)
     }
+  }
+
+  if (readOnly) {
+    return (
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle bg-bg-primary px-4 py-3 sm:gap-4 sm:px-6 sm:py-4">
+        <Logo iconOnly className="shrink-0 lg:hidden" />
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-medium text-text-primary">Watchlist LIVE</p>
+        </div>
+        <span className="rounded-sm border border-border-subtle px-2 py-1 text-xs text-text-muted">Sola lettura</span>
+      </header>
+    )
   }
 
   return (
