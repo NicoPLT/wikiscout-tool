@@ -8,6 +8,7 @@ import { exportWatchlist, fetchWatchlist } from '../lib/playersApi'
 import { LoadingStatus } from '../components/ui/LoadingStatus'
 import { requestErrorMessage } from '../lib/api'
 import { fetchTags } from '../lib/tagsApi'
+import { exportWatchlistPdf } from '../lib/watchlistPdf'
 import type { PlayerRow, Tag } from '../types/player'
 
 export function DashboardPage() {
@@ -59,6 +60,11 @@ export function DashboardPage() {
     finally { setExporting(false) }
   }
 
+  function downloadPdf() {
+    try { exportWatchlistPdf(rows) }
+    catch { setError('Esportazione PDF non riuscita. Riprova.') }
+  }
+
   return (
     <AppLayout onDataChanged={loadData}>
       <div className="flex h-full flex-col gap-4">
@@ -81,6 +87,8 @@ export function DashboardPage() {
             <div className="flex flex-wrap gap-2">
             <Button variant="secondary" onClick={downloadExport} disabled={exporting}
               className="!px-3 !py-1.5 text-xs">{exporting ? 'Esportazione…' : 'Esporta dati'}</Button>
+            <Button variant="secondary" onClick={downloadPdf} disabled={loading || rows.length === 0}
+              className="!px-3 !py-1.5 text-xs">Esporta database PDF</Button>
             <Button
               variant="secondary"
               onClick={() => setIsTagManagerOpen(true)}
