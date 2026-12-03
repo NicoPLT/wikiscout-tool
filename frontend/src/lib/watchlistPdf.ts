@@ -63,7 +63,19 @@ function formatXg(row: PlayerRow): string {
   return `${(row.xg_season ?? 0).toFixed(1)} / ${(row.xa_season ?? 0).toFixed(1)}`
 }
 
-export function exportWatchlistPdf(rows: PlayerRow[]): void {
+/** Stesso ordine iniziale della tabella: valore di mercato decrescente, valori mancanti in fondo. */
+function sortByMarketValue(rows: PlayerRow[]): PlayerRow[] {
+  return [...rows].sort((a, b) => {
+    const av = a.market_value_eur
+    const bv = b.market_value_eur
+    if (av === null || av === undefined) return bv === null || bv === undefined ? 0 : 1
+    if (bv === null || bv === undefined) return -1
+    return bv - av
+  })
+}
+
+export function exportWatchlistPdf(input: PlayerRow[]): void {
+  const rows = sortByMarketValue(input)
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' })
   const pageWidth = doc.internal.pageSize.getWidth()
   const pageHeight = doc.internal.pageSize.getHeight()
