@@ -20,6 +20,7 @@ export function DashboardPage() {
   const [loading, setLoading] = useState(true)
   const [tagsLoading, setTagsLoading] = useState(true)
   const [exporting, setExporting] = useState(false)
+  const [exportingPdf, setExportingPdf] = useState(false)
   const loadController = useRef<AbortController | null>(null)
 
   const loadData = useCallback(async () => {
@@ -60,9 +61,11 @@ export function DashboardPage() {
     finally { setExporting(false) }
   }
 
-  function downloadPdf() {
-    try { exportWatchlistPdf(rows) }
+  async function downloadPdf() {
+    setExportingPdf(true)
+    try { await exportWatchlistPdf(rows) }
     catch { setError('Esportazione PDF non riuscita. Riprova.') }
+    finally { setExportingPdf(false) }
   }
 
   return (
@@ -87,8 +90,8 @@ export function DashboardPage() {
             <div className="flex flex-wrap gap-2">
             <Button variant="secondary" onClick={downloadExport} disabled={exporting}
               className="!px-3 !py-1.5 text-xs">{exporting ? 'Esportazione…' : 'Esporta dati'}</Button>
-            <Button variant="secondary" onClick={downloadPdf} disabled={loading || rows.length === 0}
-              className="!px-3 !py-1.5 text-xs">Esporta database PDF</Button>
+            <Button variant="secondary" onClick={downloadPdf} disabled={loading || exportingPdf || rows.length === 0}
+              className="!px-3 !py-1.5 text-xs">{exportingPdf ? 'Creazione PDF…' : 'Esporta database PDF'}</Button>
             <Button
               variant="secondary"
               onClick={() => setIsTagManagerOpen(true)}

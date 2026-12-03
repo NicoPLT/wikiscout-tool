@@ -3,6 +3,35 @@ import { autoTable, type CellHookData } from 'jspdf-autotable'
 import type { PlayerRow } from '../types/player'
 import { getRatingColor } from './ratingScale'
 import { formatCurrency, formatPct } from './format'
+import logoUrl from '../assets/logo-mark.png?url'
+import montserratRegularUrl from '../assets/fonts/Montserrat-Regular.ttf?url'
+import montserratBoldUrl from '../assets/fonts/Montserrat-Bold.ttf?url'
+
+const FONT = 'Montserrat'
+
+async function fetchAsBase64(url: string): Promise<string> {
+  const response = await fetch(url)
+  if (!response.ok) throw new Error(`Risorsa non caricata: ${url}`)
+  const bytes = new Uint8Array(await response.arrayBuffer())
+  let binary = ''
+  const chunk = 0x8000
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk))
+  }
+  return btoa(binary)
+}
+
+async function fetchAsDataUrl(url: string): Promise<string> {
+  const response = await fetch(url)
+  if (!response.ok) throw new Error(`Risorsa non caricata: ${url}`)
+  const blob = await response.blob()
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(reader.result as string)
+    reader.onerror = () => reject(reader.error)
+    reader.readAsDataURL(blob)
+  })
+}
 
 // Palette presa da agGridTheme.ts e index.css, per restare sulla stessa identita' della tabella.
 const COLOR = {
@@ -74,9 +103,18 @@ function sortByMarketValue(rows: PlayerRow[]): PlayerRow[] {
   })
 }
 
-export function exportWatchlistPdf(input: PlayerRow[]): void {
+export async function exportWatchlistPdf(input: PlayerRow[]): Promise<void> {
   const rows = sortByMarketValue(input)
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' })
+  const [regular, bold, logo] = await Promise.all([
+    fetchAsBase64(montserratRegularUrl),
+    fetchAsBase64(montserratBoldUrl),
+    fetchAsDataUrl(logoUrl),
+  ])
+  doc.addFileToVFS('Montserrat-Regular.ttf', regular)
+  doc.addFont('Montserrat-Regular.ttf', FONT, 'normal')
+  doc.addFileToVFS('Montserrat-Bold.ttf', bold)
+  doc.addFont('Montserrat-Bold.ttf', FONT, 'bold')
   const pageWidth = doc.internal.pageSize.getWidth()
   const pageHeight = doc.internal.pageSize.getHeight()
   const exportedAt = new Date()
@@ -114,24 +152,24 @@ export function exportWatchlistPdf(input: PlayerRow[]): void {
     doc.rect(0, 0, pageWidth, pageHeight, 'F')
 
     if (pageNumber === 1) {
-      doc.setFillColor(...hexToRgb(COLOR.accent))
-      doc.rect(MARGIN_X, 12, 2.2, 14, 'F')
+      doc.addImage(logo, 'PNG', MARGIN_X, 9, 18, 18)
       doc.setTextColor(...hexToRgb(COLOR.text))
-      doc.setFont('helvetica', 'bold')
+      doc.setFont(FONT, 'bold')
       doc.setFontSize(20)
-      doc.text('Watchlist', MARGIN_X + 6, 19)
-      doc.setFont('helvetica', 'normal')
+      doc.text('Watchlist', MARGIN_X + 22, 18)
+      doc.setFont(FONT, 'normal')
       doc.setFontSize(9)
       doc.setTextColor(...hexToRgb(COLOR.secondary))
-      doc.text(`WikiScout · ${rows.length} giocatori seguiti · esportato il ${exportedLabel}`, MARGIN_X + 6, 25)
+      doc.text(`WikiScout · ${rows.length} giocatori seguiti · esportato il ${exportedLabel}`, MARGIN_X + 22, 24)
     } else {
-      doc.setFont('helvetica', 'normal')
+      doc.addImage(logo, 'PNG', MARGIN_X, 6, 8, 8)
+      doc.setFont(FONT, 'normal')
       doc.setFontSize(8)
       doc.setTextColor(...hexToRgb(COLOR.muted))
-      doc.text('WikiScout · Watchlist', MARGIN_X, 12)
+      doc.text('WikiScout · Watchlist', MARGIN_X + 10, 11)
     }
 
-    doc.setFont('helvetica', 'normal')
+    doc.setFont(FONT, 'normal')
     doc.setFontSize(7)
     doc.setTextColor(...hexToRgb(COLOR.muted))
     doc.text(`Pagina ${pageNumber}`, pageWidth - MARGIN_X, pageHeight - 7, { align: 'right' })
@@ -148,7 +186,7 @@ export function exportWatchlistPdf(input: PlayerRow[]): void {
     ),
     theme: 'plain',
     styles: {
-      font: 'helvetica',
+      font: FONT,
       fontSize: 8,
       cellPadding: { top: 2.2, bottom: 2.2, left: 2, right: 2 },
       textColor: hexToRgb(COLOR.text),
