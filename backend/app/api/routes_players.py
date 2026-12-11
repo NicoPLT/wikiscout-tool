@@ -20,6 +20,7 @@ from app.schemas.player import (
 )
 from app.services import player_service
 from app.scrapers.errors import SourceUnavailable
+from app.scrapers import transfermarkt
 
 router = APIRouter(prefix="/api", tags=["players"])
 
@@ -154,6 +155,17 @@ def search_players(
         # Do not disguise an upstream outage as a successful search with no
         # candidates: the client can now ask the scout to retry instead.
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@router.get("/players/search/photo/{transfermarkt_id}")
+def get_transfermarkt_player_photo(
+    transfermarkt_id: str,
+    current_user: User = Depends(get_current_user),
+) -> dict[str, str | None]:
+    # This stays authenticated: it prevents the app becoming an unrestricted
+    # proxy for an external image/profile service.
+    del current_user
+    return {"photo_url": transfermarkt.get_player_photo_transfermarkt(transfermarkt_id)}
 
 
 @router.get("/players/{player_id}/seasons", response_model=list[PlayerSeasonOption])

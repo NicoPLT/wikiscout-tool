@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import axios from 'axios'
-import { addToWatchlist, importPlayerFromTransfermarkt, searchPlayers } from '../../lib/playersApi'
+import { addToWatchlist, fetchTransfermarktPlayerPhoto, importPlayerFromTransfermarkt, searchPlayers } from '../../lib/playersApi'
 import type { PlayerSearchResult } from '../../types/player'
 import { Spinner } from '../ui/Spinner'
 import { Logo } from '../Logo'
@@ -19,6 +19,7 @@ function resultKey(player: PlayerSearchResult): string {
 export function Header({ userEmail, onPlayerAdded, readOnly = false }: HeaderProps) {
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<PlayerSearchResult[]>([])
+  const [photoUrls, setPhotoUrls] = useState<Record<string, string>>({})
   const [isOpen, setIsOpen] = useState(false)
   const [isSearching, setIsSearching] = useState(false)
   const [addingKey, setAddingKey] = useState<string | null>(null)
@@ -57,6 +58,26 @@ export function Header({ userEmail, onPlayerAdded, readOnly = false }: HeaderPro
     }, 350)
     return () => { clearTimeout(handle); controller.abort() }
   }, [query])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const missingPhotos = results.filter((player) => player.source === 'transfermarkt' && player.transfermarkt_id && !player.photo_url)
+    for (const player of missingPhotos) {
+      const key = resultKey(player)
+      if (photoUrls[key]) continue
+      fetchTransfermarktPlayerPhoto(player.transfermarkt_id!, controller.signal)
+        .then((photoUrl) => {
+          if (photoUrl && !controller.signal.aborted) {
+            setPhotoUrls((previous) => ({ ...previous, [key]: photoUrl }))
+            setResults((previous) => previous.map((result) => (
+              resultKey(result) === key ? { ...result, photo_url: photoUrl } : result
+            )))
+          }
+        })
+        .catch(() => undefined)
+    }
+    return () => controller.abort()
+  }, [results, photoUrls])
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -124,14 +145,15 @@ export function Header({ userEmail, onPlayerAdded, readOnly = false }: HeaderPro
             )}
             {results.map((player) => {
               const key = resultKey(player)
+              const photoUrl = player.photo_url ?? photoUrls[key]
               return (
                 <div
                   key={key}
                   className="flex items-center justify-between gap-3 border-b border-border-subtle px-4 py-2.5 last:border-b-0 hover:bg-bg-surface-hover"
                 >
                   <div className="flex items-center gap-3 overflow-hidden">
-                    {player.photo_url ? (
-                      <img src={player.photo_url} alt="" className="h-8 w-8 shrink-0 rounded-full object-cover" />
+                    {photoUrl ? (
+                      <img src={photoUrl} alt="" className="h-8 w-8 shrink-0 rounded-full object-cover" />
                     ) : (
                       <div className="h-8 w-8 shrink-0 rounded-full bg-bg-surface-hover" />
                     )}

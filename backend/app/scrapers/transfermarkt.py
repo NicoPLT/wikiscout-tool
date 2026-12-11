@@ -36,8 +36,10 @@ APIFY_RUN_URL = f"https://api.apify.com/v2/acts/{ACTOR_ID.replace('/', '~')}/run
 COMMUNITY_SEARCH_URL = "https://transfermarkt-api.fly.dev/players/search"
 MAX_SEARCH_RESULTS = 8
 _SEARCH_CACHE_TTL_SECONDS = 60.0
+_PHOTO_CACHE_TTL_SECONDS = 60.0 * 60.0 * 24.0
 _COMMUNITY_MIN_REQUEST_INTERVAL_SECONDS = 1.55  # service limit: 2 requests / 3 seconds / IP
 _search_cache: dict[str, tuple[float, list[dict]]] = {}
+_photo_cache: dict[str, tuple[float, str | None]] = {}
 _search_lock = threading.Lock()
 _last_community_search_at = 0.0
 
@@ -201,6 +203,44 @@ def search_players_transfermarkt(query: str) -> list[dict]:
             )
         _search_cache[cache_key] = (time.monotonic(), results)
         return results
+
+
+def get_player_photo_transfermarkt(transfermarkt_id: str) -> str | None:
+    """Return the official portrait URL lazily, after autocomplete is shown.
+
+    The community search response intentionally omits photos; its profile
+    response carries ``imageUrl``. Cache those lookups for a day and share the
+    same provider throttle used by autocomplete requests.
+    """
+    global _last_community_search_at
+    now = time.monotonic()
+    cached = _photo_cache.get(transfermarkt_id)
+    if cached and now - cached[0] < _PHOTO_CACHE_TTL_SECONDS:
+        return cached[1]
+
+    with _search_lock:
+        now = time.monotonic()
+        cached = _photo_cache.get(transfermarkt_id)
+        if cached and now - cached[0] < _PHOTO_CACHE_TTL_SECONDS:
+            return cached[1]
+
+        delay = _COMMUNITY_MIN_REQUEST_INTERVAL_SECONDS - (now - _last_community_search_at)
+        if delay > 0:
+            time.sleep(delay)
+        register_call(SOURCE)
+        try:
+            with httpx.Client(timeout=15, follow_redirects=True) as client:
+                response = client.get(f"https://transfermarkt-api.fly.dev/players/{transfermarkt_id}/profile")
+                response.raise_for_status()
+                photo_url = response.json().get("imageUrl")
+        except (httpx.HTTPError, ValueError) as exc:
+            logger.info("Foto community Transfermarkt non disponibile per '%s': %s", transfermarkt_id, exc)
+            photo_url = None
+        finally:
+            _last_community_search_at = time.monotonic()
+
+        _photo_cache[transfermarkt_id] = (time.monotonic(), photo_url)
+        return photo_url
 
 
 @retry(

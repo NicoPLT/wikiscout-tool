@@ -33,6 +33,20 @@ class _Client:
         return _Response()
 
 
+class _PhotoResponse:
+    def raise_for_status(self):
+        return None
+
+    def json(self):
+        return {"imageUrl": "https://img.a.transfermarkt.technology/portrait/big/1255573-1757447929.jpg"}
+
+
+class _PhotoClient(_Client):
+    def get(self, url):
+        self.urls.append(url)
+        return _PhotoResponse()
+
+
 def test_search_uses_community_json_api_and_maps_result(monkeypatch):
     transfermarkt._search_cache.clear()
     monkeypatch.setattr(transfermarkt.httpx, "Client", _Client)
@@ -63,3 +77,18 @@ def test_search_caches_identical_query(monkeypatch):
     transfermarkt.search_players_transfermarkt("  ryan ")
 
     assert len(client.urls) == 1
+
+
+def test_photo_uses_player_profile_and_is_cached(monkeypatch):
+    transfermarkt._photo_cache.clear()
+    client = _PhotoClient()
+    monkeypatch.setattr(transfermarkt.httpx, "Client", lambda *args, **kwargs: client)
+    monkeypatch.setattr(transfermarkt, "register_call", lambda source: 0)
+    monkeypatch.setattr(transfermarkt, "_last_community_search_at", 0.0)
+
+    first = transfermarkt.get_player_photo_transfermarkt("1255573")
+    second = transfermarkt.get_player_photo_transfermarkt("1255573")
+
+    assert first == "https://img.a.transfermarkt.technology/portrait/big/1255573-1757447929.jpg"
+    assert second == first
+    assert client.urls == ["https://transfermarkt-api.fly.dev/players/1255573/profile"]

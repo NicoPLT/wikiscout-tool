@@ -29,6 +29,11 @@ export async function searchPlayers(query: string, signal?: AbortSignal): Promis
   return data
 }
 
+export async function fetchTransfermarktPlayerPhoto(transfermarktId: string, signal?: AbortSignal): Promise<string | null> {
+  const { data } = await api.get<{ photo_url: string | null }>(`/api/players/search/photo/${transfermarktId}`, { signal })
+  return data.photo_url
+}
+
 export async function addToWatchlist(playerId: number, notes?: string, tags?: string[]): Promise<PlayerDetail> {
   const { data } = await api.post<PlayerDetail>('/api/watchlist', { player_id: playerId, notes, tags })
   return data
