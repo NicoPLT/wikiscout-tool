@@ -1,12 +1,9 @@
-"""Transfermarkt: ricerca giocatori (scraping HTTP diretto) + valore di
-mercato (Apify, INVARIATO).
+"""Transfermarkt: ricerca giocatori via una facade JSON community gratuita
+e valore di mercato (Apify, invariato).
 
-`search_players_transfermarkt` e' la nuova fonte primaria per
-l'autocompletamento: usa lo stesso endpoint di ricerca pubblico dietro la
-barra di ricerca del sito (`/schnellsuche/ergebnis/schnellsuche`), verificato
-raggiungibile con una normale richiesta HTTP (nessun blocco anti-bot
-incontrato, a differenza di Sofascore). Nessuna dipendenza da stagione o
-piano a pagamento: funziona sempre, per qualunque giocatore reale.
+`search_players_transfermarkt` usa una facade separata dal datacenter Render:
+Transfermarkt blocca le chiamate dirette con HTTP 405. Nessuna chiave/token e'
+richiesto per l'autocomplete.
 
 `fetch_market_value` resta esattamente come prima (actor Apify
 `automation-lab/transfermarkt-scraper`, spento finche' APIFY_TOKEN non e'
@@ -15,6 +12,8 @@ configurato) — non toccato.
 
 import logging
 import re
+import threading
+import time
 
 import httpx
 from bs4 import BeautifulSoup
@@ -32,24 +31,15 @@ SOURCE = "transfermarkt"
 ACTOR_ID = "automation-lab/transfermarkt-scraper"
 APIFY_RUN_URL = f"https://api.apify.com/v2/acts/{ACTOR_ID.replace('/', '~')}/run-sync-get-dataset-items"
 
-# Transfermarkt may block a single country domain/IP range with a 405 while
-# the same public search remains available on one of its regional domains.
-# Keep the canonical domain first, then try equivalent regional frontends.
-SEARCH_BASE_URLS = (
-    "https://www.transfermarkt.com/schnellsuche/ergebnis/schnellsuche",
-    "https://www.transfermarkt.it/schnellsuche/ergebnis/schnellsuche",
-    "https://www.transfermarkt.co.uk/schnellsuche/ergebnis/schnellsuche",
-    "https://www.transfermarkt.us/schnellsuche/ergebnis/schnellsuche",
-)
-SEARCH_HEADERS = {
-    "User-Agent": (
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-        "(KHTML, like Gecko) Chrome/124.0 Safari/537.36"
-    ),
-    "Accept-Language": "en-US,en;q=0.9",
-    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-}
+# Transfermarkt blocks Render's datacentre IPs (HTTP 405). This community
+# service is a free JSON facade for the public Transfermarkt search endpoint.
+COMMUNITY_SEARCH_URL = "https://transfermarkt-api.fly.dev/players/search"
 MAX_SEARCH_RESULTS = 8
+_SEARCH_CACHE_TTL_SECONDS = 60.0
+_COMMUNITY_MIN_REQUEST_INTERVAL_SECONDS = 1.55  # service limit: 2 requests / 3 seconds / IP
+_search_cache: dict[str, tuple[float, list[dict]]] = {}
+_search_lock = threading.Lock()
+_last_community_search_at = 0.0
 
 
 def is_configured() -> bool:
@@ -71,7 +61,7 @@ def _parse_market_value_string(raw: str | None) -> float | None:
     return number
 
 
-def search_players_transfermarkt(query: str) -> list[dict]:
+def _search_players_transfermarkt_legacy(query: str) -> list[dict]:
     """Cerca giocatori reali per nome (anche parziale) direttamente su
     Transfermarkt. Nessuna chiave/token richiesto, nessun vincolo di
     stagione: funziona per qualunque giocatore, di qualunque campionato.
@@ -153,6 +143,64 @@ def search_players_transfermarkt(query: str) -> list[dict]:
             break
 
     return results
+
+
+def search_players_transfermarkt(query: str) -> list[dict]:
+    """Search through the free JSON community facade instead of hitting
+    Transfermarkt directly, which rejects Render datacentre IPs with HTTP 405.
+
+    Cache hits are immediate. Cache misses are serialized so this application
+    stays within the provider's public limit of two requests per three seconds.
+    """
+    global _last_community_search_at
+    cache_key = " ".join(query.casefold().split())
+    now = time.monotonic()
+    cached = _search_cache.get(cache_key)
+    if cached and now - cached[0] < _SEARCH_CACHE_TTL_SECONDS:
+        return cached[1]
+
+    with _search_lock:
+        now = time.monotonic()
+        cached = _search_cache.get(cache_key)
+        if cached and now - cached[0] < _SEARCH_CACHE_TTL_SECONDS:
+            return cached[1]
+
+        delay = _COMMUNITY_MIN_REQUEST_INTERVAL_SECONDS - (now - _last_community_search_at)
+        if delay > 0:
+            time.sleep(delay)
+        register_call(SOURCE)
+        try:
+            with httpx.Client(timeout=15, follow_redirects=True) as client:
+                response = client.get(f"{COMMUNITY_SEARCH_URL}/{query}")
+                response.raise_for_status()
+                payload = response.json()
+        except (httpx.HTTPError, ValueError) as exc:
+            logger.error("Ricerca community Transfermarkt non disponibile per '%s': %s", query, exc)
+            raise SourceUnavailable("Ricerca giocatori momentaneamente non disponibile") from exc
+        finally:
+            _last_community_search_at = time.monotonic()
+
+        results = []
+        for item in payload.get("results", [])[:MAX_SEARCH_RESULTS]:
+            player_id = item.get("id")
+            name = item.get("name")
+            if not player_id or not name:
+                continue
+            club = item.get("club") or {}
+            nationalities = item.get("nationalities") or []
+            results.append(
+                {
+                    "transfermarkt_id": str(player_id),
+                    "full_name": name,
+                    "current_team": club.get("name"),
+                    "position": item.get("position"),
+                    "nationality": nationalities[0] if nationalities else None,
+                    "market_value_eur": float(item["marketValue"]) if item.get("marketValue") is not None else None,
+                    "photo_url": None,
+                }
+            )
+        _search_cache[cache_key] = (time.monotonic(), results)
+        return results
 
 
 @retry(
