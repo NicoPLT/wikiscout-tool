@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import axios from 'axios'
 import { addToWatchlist, importPlayerFromTransfermarkt, searchPlayers } from '../../lib/playersApi'
 import type { PlayerSearchResult } from '../../types/player'
 import { Spinner } from '../ui/Spinner'
@@ -44,8 +45,13 @@ export function Header({ userEmail, onPlayerAdded, readOnly = false }: HeaderPro
           setResults(data)
           setIsOpen(true)
         })
-        .catch(() => {
-          if (!controller.signal.aborted) setSearchError('Ricerca non disponibile. Riprova tra poco.')
+        .catch((error: unknown) => {
+          if (controller.signal.aborted) return
+          if (axios.isAxiosError(error) && error.response?.status === 503) {
+            setSearchError('La ricerca giocatori è momentaneamente non disponibile. Riprova tra poco.')
+            return
+          }
+          setSearchError('Ricerca non disponibile. Riprova tra poco.')
         })
         .finally(() => { if (!controller.signal.aborted) setIsSearching(false) })
     }, 350)

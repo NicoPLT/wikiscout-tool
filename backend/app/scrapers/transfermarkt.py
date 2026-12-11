@@ -22,6 +22,7 @@ from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_ex
 
 from app.core.config import get_settings
 from app.models.player import Player
+from app.scrapers.errors import SourceUnavailable
 from app.scrapers.rate_limit import register_call
 
 logger = logging.getLogger(__name__)
@@ -31,13 +32,22 @@ SOURCE = "transfermarkt"
 ACTOR_ID = "automation-lab/transfermarkt-scraper"
 APIFY_RUN_URL = f"https://api.apify.com/v2/acts/{ACTOR_ID.replace('/', '~')}/run-sync-get-dataset-items"
 
-SEARCH_BASE_URL = "https://www.transfermarkt.com/schnellsuche/ergebnis/schnellsuche"
+# Transfermarkt may block a single country domain/IP range with a 405 while
+# the same public search remains available on one of its regional domains.
+# Keep the canonical domain first, then try equivalent regional frontends.
+SEARCH_BASE_URLS = (
+    "https://www.transfermarkt.com/schnellsuche/ergebnis/schnellsuche",
+    "https://www.transfermarkt.it/schnellsuche/ergebnis/schnellsuche",
+    "https://www.transfermarkt.co.uk/schnellsuche/ergebnis/schnellsuche",
+    "https://www.transfermarkt.us/schnellsuche/ergebnis/schnellsuche",
+)
 SEARCH_HEADERS = {
     "User-Agent": (
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
         "(KHTML, like Gecko) Chrome/124.0 Safari/537.36"
     ),
     "Accept-Language": "en-US,en;q=0.9",
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
 }
 MAX_SEARCH_RESULTS = 8
 
@@ -61,27 +71,28 @@ def _parse_market_value_string(raw: str | None) -> float | None:
     return number
 
 
-@retry(
-    reraise=True,
-    stop=stop_after_attempt(2),
-    wait=wait_exponential(multiplier=1, min=1, max=8),
-    retry=retry_if_exception_type(httpx.HTTPError),
-)
 def search_players_transfermarkt(query: str) -> list[dict]:
     """Cerca giocatori reali per nome (anche parziale) direttamente su
     Transfermarkt. Nessuna chiave/token richiesto, nessun vincolo di
     stagione: funziona per qualunque giocatore, di qualunque campionato.
     """
-    register_call(SOURCE)
-    try:
-        with httpx.Client(headers=SEARCH_HEADERS, timeout=15, follow_redirects=True) as client:
-            response = client.get(SEARCH_BASE_URL, params={"query": query})
-            response.raise_for_status()
-            response.encoding = "utf-8"  # Transfermarkt non sempre dichiara il charset negli header
-            html = response.text
-    except httpx.HTTPError as exc:
-        logger.error("Errore ricerca Transfermarkt per '%s': %s", query, exc)
-        return []
+    failures: list[str] = []
+    html: str | None = None
+    with httpx.Client(headers=SEARCH_HEADERS, timeout=15, follow_redirects=True) as client:
+        for base_url in SEARCH_BASE_URLS:
+            register_call(SOURCE)
+            try:
+                response = client.get(base_url, params={"query": query})
+                response.raise_for_status()
+                response.encoding = "utf-8"  # Transfermarkt non sempre dichiara il charset negli header
+                html = response.text
+                break
+            except httpx.HTTPError as exc:
+                failures.append(f"{base_url}: {exc}")
+
+    if html is None:
+        logger.error("Ricerca Transfermarkt non disponibile per '%s': %s", query, " | ".join(failures))
+        raise SourceUnavailable("Ricerca giocatori momentaneamente non disponibile")
 
     soup = BeautifulSoup(html, "lxml")
     results: list[dict] = []

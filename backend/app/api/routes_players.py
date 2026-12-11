@@ -19,6 +19,7 @@ from app.schemas.player import (
     WatchlistUpdateRequest,
 )
 from app.services import player_service
+from app.scrapers.errors import SourceUnavailable
 
 router = APIRouter(prefix="/api", tags=["players"])
 
@@ -147,7 +148,12 @@ def search_players(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> list[PlayerSearchResult]:
-    return player_service.search_all_players(db, current_user.id, q)
+    try:
+        return player_service.search_all_players(db, current_user.id, q)
+    except SourceUnavailable as exc:
+        # Do not disguise an upstream outage as a successful search with no
+        # candidates: the client can now ask the scout to retry instead.
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 @router.get("/players/{player_id}/seasons", response_model=list[PlayerSeasonOption])
