@@ -89,7 +89,7 @@ export function Header({ userEmail, onPlayerAdded, readOnly = false }: HeaderPro
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
 
-  async function handleAdd(player: PlayerSearchResult) {
+  async function handleAdd(player: PlayerSearchResult, displayedPhotoUrl: string | null | undefined) {
     const key = resultKey(player)
     setAddingKey(key)
     setImportError(null)
@@ -98,7 +98,10 @@ export function Header({ userEmail, onPlayerAdded, readOnly = false }: HeaderPro
       if (player.source === 'local' && player.id !== null) {
         await addToWatchlist(player.id)
       } else if (player.transfermarkt_id) {
-        await importPlayerFromTransfermarkt(player)
+        // The portrait is fetched lazily for autocomplete.  Use the URL that
+        // is actually rendered, rather than relying on the search result to
+        // have been updated before the scout clicks "Aggiungi".
+        await importPlayerFromTransfermarkt({ ...player, photo_url: displayedPhotoUrl ?? player.photo_url })
       }
       setResults((prev) => prev.map((r) => (resultKey(r) === key ? { ...r, in_watchlist: true } : r)))
       onPlayerAdded()
@@ -165,7 +168,7 @@ export function Header({ userEmail, onPlayerAdded, readOnly = false }: HeaderPro
                     </div>
                   </div>
                   <button
-                    onClick={() => handleAdd(player)}
+                    onClick={() => handleAdd(player, photoUrl)}
                     disabled={player.in_watchlist || addingKey !== null}
                     className="flex shrink-0 items-center gap-1.5 rounded-sm bg-accent-primary px-3 py-1 text-xs font-medium text-text-onaccent hover:bg-accent-hover hover:text-text-primary disabled:cursor-not-allowed disabled:bg-bg-surface-hover disabled:text-text-muted"
                   >

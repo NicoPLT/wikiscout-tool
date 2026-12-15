@@ -2,6 +2,7 @@
 
 from app.models.player import Player
 from app.models.user import User
+from app.scrapers import jobs
 from app.services import player_service
 
 
@@ -28,6 +29,38 @@ def test_import_does_not_open_a_sofascore_session(db_session, monkeypatch):
 
     assert player is not None
     assert player.sofascore_id is None
+
+
+def test_reimport_backfills_a_missing_photo_from_the_search_result(db_session):
+    user = User(email="scout-photo@test.com", hashed_password="x")
+    player = Player(full_name="Test Player", transfermarkt_id="999998")
+    db_session.add_all([user, player])
+    db_session.commit()
+
+    imported = player_service.import_player_from_transfermarkt(
+        db_session, user.id, "999998", "Test Player", None, None, None, None,
+        "https://images.example.test/test-player.jpg",
+    )
+
+    assert imported is not None
+    assert imported.photo_url == "https://images.example.test/test-player.jpg"
+
+
+def test_nightly_photo_backfill_only_fetches_missing_portraits(monkeypatch):
+    missing = Player(full_name="Missing Photo", transfermarkt_id="123")
+    complete = Player(full_name="Complete Photo", transfermarkt_id="456", photo_url="https://images.example.test/old.jpg")
+    requested_ids = []
+
+    def fake_photo(player_id):
+        requested_ids.append(player_id)
+        return "https://images.example.test/new.jpg"
+
+    monkeypatch.setattr(jobs.transfermarkt, "get_player_photo_transfermarkt", fake_photo)
+
+    assert jobs._backfill_missing_photo(missing) is True
+    assert missing.photo_url == "https://images.example.test/new.jpg"
+    assert jobs._backfill_missing_photo(complete) is False
+    assert requested_ids == ["123"]
 
 
 def test_get_player_detail_never_resolves_sofascore(db_session, monkeypatch):

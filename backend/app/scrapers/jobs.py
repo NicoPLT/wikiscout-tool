@@ -15,7 +15,7 @@ from app.models.data_source_log import DataSourceLog
 from app.models.job_lease import JobLease
 from app.models.player import Player
 from app.models.watchlist import Watchlist
-from app.scrapers import sofascore, transfermarkt_performance
+from app.scrapers import sofascore, transfermarkt, transfermarkt_performance
 from app.scrapers.errors import SourceUnavailable, strict_scraping
 from app.services import player_service, watch_alert_service
 
@@ -96,6 +96,22 @@ def _refresh_ratings(db, player, session):
     return player_service.link_sofascore_profile(db, session, player)
 
 
+def _backfill_missing_photo(player: Player) -> bool:
+    """Persist the Transfermarkt portrait for legacy imports missing one.
+
+    Search portraits are resolved lazily in the browser.  This worker retry is
+    intentionally limited to players without a photo, so completed profiles
+    never spend another provider request on portraits.
+    """
+    if player.photo_url or not player.transfermarkt_id:
+        return False
+    photo_url = transfermarkt.get_player_photo_transfermarkt(player.transfermarkt_id)
+    if not photo_url:
+        return False
+    player.photo_url = photo_url
+    return True
+
+
 def _player_status(player):
     states = player.sync_state or {}
     if any(s.get("error") for s in states.values()):
@@ -115,7 +131,10 @@ def run_nightly_update() -> dict:
     owner = str(uuid4())
     started = time.monotonic()
     failures = dict.fromkeys(INTERVALS, 0)
-    result = {"status": "success", "succeeded": 0, "failed": 0, "deferred": 0, "players_processed": 0}
+    result = {
+        "status": "success", "succeeded": 0, "failed": 0, "deferred": 0,
+        "players_processed": 0, "photos_recovered": 0,
+    }
     token = strict_scraping.set(True)
     acquired = False
     try:
@@ -133,6 +152,21 @@ def run_nightly_update() -> dict:
                     result["deferred"] += len(ids) - result["players_processed"]
                     break
                 did_work = False
+                # Repair portraits from imports made before the lazy-search
+                # photo was reliably persisted.  A null result is retried on
+                # the next nightly run; existing photos are never overwritten.
+                player = db.get(Player, player_id)
+                if player is not None and not player.photo_url and player.transfermarkt_id:
+                    try:
+                        renew_lease(db, owner)
+                        db.commit()
+                        if _backfill_missing_photo(player):
+                            renew_lease(db, owner)
+                            db.commit()
+                            result["photos_recovered"] += 1
+                    except Exception as exc:
+                        db.rollback()
+                        logger.warning("Recupero foto non riuscito per player_id=%s (%s)", player_id, type(exc).__name__)
                 for source, interval in INTERVALS.items():
                     if time.monotonic() - started >= settings.SYNC_MAX_SECONDS:
                         result["deferred"] += 1

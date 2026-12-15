@@ -233,6 +233,14 @@ def import_player_from_transfermarkt(
         select(Player).where(Player.transfermarkt_id == transfermarkt_id)
     ).scalar_one_or_none()
     if existing is not None:
+        # Earlier imports could race with the lazy photo request in the
+        # autocomplete.  Preserve a portrait supplied by a later import
+        # attempt without doing any network work during the import itself.
+        if photo_url and not existing.photo_url:
+            existing.photo_url = photo_url
+            db.commit()
+            db.refresh(existing)
+            invalidate_watchlist_cache(user_id)
         add_to_watchlist(db, user_id, existing.id, None, None)
         return existing
 
