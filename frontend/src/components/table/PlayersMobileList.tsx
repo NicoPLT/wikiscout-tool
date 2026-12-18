@@ -8,6 +8,7 @@ import { assignPlayerTag } from '../../lib/tagsApi'
 import { formatCurrency, formatPct } from '../../lib/format'
 import { hexToRgba } from '../../lib/ratingScale'
 import { TagBadge } from '../tags/TagBadge'
+import { useState } from 'react'
 
 interface PlayersMobileListProps {
   rows: PlayerRow[]
@@ -26,6 +27,12 @@ interface PlayersMobileListProps {
  * azione "Rimuovi", piu' naturale al tocco di una checkbox minuscola. */
 export function PlayersMobileList({ rows, tags, onTagAssigned, onRequestRemove, readOnly = false }: PlayersMobileListProps) {
   const navigate = useNavigate()
+  const [query, setQuery] = useState('')
+  const term = query.trim().toLowerCase()
+  const visible = readOnly && term
+    ? rows.filter(p => [p.full_name, p.current_team, p.league, p.position, p.tag?.name]
+      .some(value => value?.toLowerCase().includes(term)))
+    : rows
 
   if (rows.length === 0) {
     return (
@@ -36,33 +43,47 @@ export function PlayersMobileList({ rows, tags, onTagAssigned, onRequestRemove, 
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      {rows.map((player) => {
+    <>
+      {readOnly && (
+        <div className="sticky top-0 z-10 flex items-center gap-3 bg-bg-primary py-3">
+          <input type="search" aria-label="Cerca nella watchlist" placeholder="Cerca nella lista…"
+            className="h-11 min-w-0 flex-1 rounded-card border border-border-subtle bg-bg-surface px-3 text-base placeholder:text-text-secondary focus:outline-accent-primary"
+            value={query} onChange={event => setQuery(event.target.value)} />
+          <span role="status" className="text-sm tabular-nums text-text-secondary">
+            {term ? `${visible.length} di ${rows.length}` : `${rows.length} ${rows.length === 1 ? 'giocatore' : 'giocatori'}`}
+          </span>
+        </div>
+      )}
+      {!visible.length && <p className="py-8 text-center text-text-secondary">Nessun giocatore trovato.</p>}
+      <div className={readOnly ? 'grid gap-3 sm:grid-cols-2' : 'flex flex-col gap-3'}>
+      {visible.map((player) => {
         const change = player.market_value_change_pct
 
         return (
           <Card
             key={player.id}
             onClick={readOnly ? undefined : () => navigate(`/players/${player.id}`)}
-            className={readOnly ? undefined : 'cursor-pointer active:bg-bg-surface-hover'}
+            className={readOnly ? 'min-w-0 [overflow-wrap:anywhere]' : 'cursor-pointer active:bg-bg-surface-hover'}
             style={
               player.tag
                 ? { borderLeft: `3px solid ${player.tag.color}`, backgroundColor: hexToRgba(player.tag.color, 0.07) }
                 : undefined
             }
           >
-            {player.sync_status !== 'success' && <p className="mb-2 text-xs text-text-muted">
+            {!readOnly && player.sync_status !== 'success' && <p className="mb-2 text-xs text-text-muted">
               {player.sync_status === 'pending' ? 'In attesa di aggiornamento' : 'Dati parziali: apri la scheda per lo stato'}
             </p>}
 
             <div className="flex items-start gap-3">
               <PlayerAvatar player={player} size="h-11 w-11" lazy />
               <div className="min-w-0 flex-1">
-                <p className="truncate font-medium text-text-primary">{player.full_name}</p>
-                <p className="truncate text-xs text-text-muted">
+                <p className={readOnly ? 'font-semibold leading-tight' : 'truncate font-medium text-text-primary'}>{player.full_name}</p>
+                {readOnly ? <p className="mt-1 text-sm text-text-secondary">
+                  {[player.current_team, player.position, player.age != null && `${player.age} anni`].filter(Boolean).join(' · ')}
+                </p> : <p className="truncate text-xs text-text-muted">
                   {player.current_team ?? 'N/D'} · {player.league ?? 'N/D'}
                   {player.age !== null && ` · ${player.age} anni`}
-                </p>
+                </p>}
               </div>
               <div className="shrink-0 text-right">
                 <p className="text-sm font-medium text-text-primary">{formatCurrency(player.market_value_eur)}</p>
@@ -74,7 +95,7 @@ export function PlayersMobileList({ rows, tags, onTagAssigned, onRequestRemove, 
               </div>
             </div>
 
-            <div className="mt-3 flex items-center gap-4 text-xs text-text-secondary">
+            <div className={readOnly ? 'mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-3 text-sm text-text-secondary' : 'mt-3 flex items-center gap-4 text-xs text-text-secondary'}>
               <span className="flex items-center gap-1.5">
                 Voto <RatingBadge rating={player.rating_avg} />
               </span>
@@ -87,9 +108,28 @@ export function PlayersMobileList({ rows, tags, onTagAssigned, onRequestRemove, 
             </div>
 
             {readOnly ? (
-              <div className="mt-3 flex items-center border-t border-border-subtle pt-3">
-                <TagBadge tag={player.tag} />
-              </div>
+              <>
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-text-secondary">
+                  {player.tag && <TagBadge tag={player.tag} />}
+                  {player.sync_status !== 'success' && <span>
+                    {player.sync_status === 'pending' ? 'In attesa di aggiornamento' : 'Dati parziali'}
+                  </span>}
+                </div>
+                <details className="group -mb-3 text-sm">
+                  <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-text-secondary">
+                    <span>{player.league || 'Stagione'} {player.season_label}</span>
+                    <span className="shrink-0 text-accent-primary">Statistiche <span aria-hidden="true" className="inline-block group-open:rotate-180">⌄</span></span>
+                  </summary>
+                  <dl className="grid grid-cols-2 gap-2 pb-3">
+                    {Object.entries({ Presenze: player.appearances_season, Minuti: player.minutes_season,
+                      Gol: player.goals_season, Assist: player.assists_season }).map(([label, value]) => (
+                      <div key={label} className="flex justify-between gap-1 rounded-md bg-bg-primary p-2">
+                        <dt className="text-text-secondary">{label}</dt><dd>{value ?? 'N/D'}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </details>
+              </>
             ) : (
               <div
                 className="mt-3 flex items-center justify-between gap-2 border-t border-border-subtle pt-3"
@@ -115,6 +155,7 @@ export function PlayersMobileList({ rows, tags, onTagAssigned, onRequestRemove, 
           </Card>
         )
       })}
-    </div>
+      </div>
+    </>
   )
 }

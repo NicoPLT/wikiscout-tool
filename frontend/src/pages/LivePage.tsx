@@ -32,7 +32,7 @@ export function LivePage() {
 
   return (
     <AppLayout readOnly>
-      <div className="flex h-full flex-col gap-4">
+      <div className="flex flex-col gap-4 lg:h-full">
         {error && (
           <Card className="border-danger/40">
             <p role="alert" className="text-sm text-danger">{error}</p>
@@ -40,18 +40,18 @@ export function LivePage() {
           </Card>
         )}
 
-        <Card className="flex flex-1 flex-col">
-          <div className="mb-4">
+        <div className="flex flex-1 flex-col lg:min-h-0 lg:rounded-card lg:border lg:border-border-subtle lg:bg-bg-surface lg:p-5">
+          <div className="mb-4 hidden lg:block">
             <h1 className="text-2xl text-text-primary">Watchlist</h1>
             <p className="mt-1 text-sm text-text-secondary">
               Tutti i giocatori seguiti. Pagina in sola lettura per la consultazione.
             </p>
           </div>
-          <div className="flex-1">
+          <div className="min-h-0 flex-1">
             {loading ? <LoadingStatus phase="live" message="Caricamento della watchlist..." />
               : !error && <PlayersGrid rows={rows} tags={[]} onRowRemoved={() => {}} onTagAssigned={() => {}} readOnly />}
           </div>
-        </Card>
+        </div>
       </div>
     </AppLayout>
   )

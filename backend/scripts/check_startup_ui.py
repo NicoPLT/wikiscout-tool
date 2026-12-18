@@ -103,6 +103,17 @@ async def main(base_url):
         assert scenario.paths == ["/api/live/watchlist"] * 3
         assert all("authorization" not in headers for headers in scenario.live_headers)
         await expect(page.get_by_role("alert")).to_have_count(0)
+        for width in (320, 390, 768):
+            await page.set_viewport_size({"width": width, "height": 700})
+            assert await page.locator("main").evaluate("el => el.scrollWidth === el.clientWidth")
+            await expect(page.locator("aside")).to_be_hidden()
+        search = page.get_by_role("searchbox")
+        await search.fill("unknown club")
+        await expect(page.get_by_text("Nessun giocatore trovato.")).to_be_visible()
+        await search.fill("test club")
+        await assert_dashboard(page)
+        await page.locator("summary").click()
+        await expect(page.get_by_text("Presenze", exact=True)).to_be_visible()
         await context.close()
         print("PASS: public watchlist recovers from network and startup failures without login")
 

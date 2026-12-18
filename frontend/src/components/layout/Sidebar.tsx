@@ -51,7 +51,7 @@ const navLinkClass = ({ isActive }: { isActive: boolean }) =>
 export function Sidebar({ onLogout, unseenWatchAlertCount = 0, readOnly = false }: SidebarProps) {
   return (
     <aside
-      className="fixed inset-x-0 bottom-0 z-40 flex h-16 flex-row items-center justify-around border-t border-border-subtle bg-bg-surface px-2 pb-[env(safe-area-inset-bottom)] lg:static lg:inset-auto lg:h-full lg:w-18 lg:flex-col lg:items-center lg:justify-between lg:border-r lg:border-t-0 lg:px-0 lg:py-5 lg:pb-5"
+      className={`fixed inset-x-0 bottom-0 z-40 ${readOnly ? 'hidden lg:flex' : 'flex'} h-16 flex-row items-center justify-around border-t border-border-subtle bg-bg-surface px-2 pb-[env(safe-area-inset-bottom)] lg:static lg:inset-auto lg:h-full lg:w-18 lg:flex-col lg:items-center lg:justify-between lg:border-r lg:border-t-0 lg:px-0 lg:py-5 lg:pb-5`}
     >
       <div className="flex w-full flex-1 flex-row items-center justify-around gap-1 lg:w-auto lg:flex-none lg:flex-col lg:items-center lg:justify-start lg:gap-8">
         <Logo iconOnly className="hidden lg:flex" />

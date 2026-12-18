@@ -55,9 +55,11 @@ export function AppLayout({ children, onDataChanged, readOnly = false }: PropsWi
   return (
     <div className="flex h-dvh flex-col bg-bg-primary text-text-primary lg:flex-row">
       <Sidebar onLogout={handleLogout} unseenWatchAlertCount={unseenCount} readOnly={readOnly} />
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <Header userEmail={email} onPlayerAdded={() => onDataChanged?.()} readOnly={readOnly} />
-        <main className="flex-1 overflow-auto p-4 pb-24 sm:p-6 sm:pb-24 lg:pb-6">{children}</main>
+        <main className={readOnly
+          ? 'flex-1 overflow-auto px-3 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:px-5 lg:p-6'
+          : 'flex-1 overflow-auto p-4 pb-24 sm:p-6 sm:pb-24 lg:pb-6'}>{children}</main>
       </div>
     </div>
   )
