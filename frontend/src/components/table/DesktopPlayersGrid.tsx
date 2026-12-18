@@ -1,7 +1,12 @@
 import { useMemo, useRef, useState } from 'react'
 import { AgGridReact } from 'ag-grid-react'
 import {
-  AllCommunityModule,
+  ClientSideRowModelModule,
+  RowSelectionModule,
+  RowStyleModule,
+  TextFilterModule,
+  NumberFilterModule,
+  DateFilterModule,
   ModuleRegistry,
   type ColDef,
   type RowStyle,
@@ -26,7 +31,10 @@ import { Button } from '../ui/Button'
 import { TagSelect } from '../tags/TagSelect'
 import { TagBadge } from '../tags/TagBadge'
 
-ModuleRegistry.registerModules([AllCommunityModule])
+ModuleRegistry.registerModules([
+  ClientSideRowModelModule, RowSelectionModule, RowStyleModule,
+  TextFilterModule, NumberFilterModule, DateFilterModule,
+])
 
 interface PlayersGridProps {
   rows: PlayerRow[]

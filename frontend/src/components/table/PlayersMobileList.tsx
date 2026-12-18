@@ -1,3 +1,4 @@
+import { PlayerAvatar } from '../PlayerAvatar'
 import { useNavigate } from 'react-router-dom'
 import type { PlayerRow, Tag } from '../../types/player'
 import { Card } from '../ui/Card'
@@ -55,11 +56,7 @@ export function PlayersMobileList({ rows, tags, onTagAssigned, onRequestRemove, 
             </p>}
 
             <div className="flex items-start gap-3">
-              {player.photo_url ? (
-                <img loading="lazy" src={player.photo_url} alt="" className="h-11 w-11 shrink-0 rounded-full object-cover" />
-              ) : (
-                <div className="h-11 w-11 shrink-0 rounded-full bg-bg-surface-hover" />
-              )}
+              <PlayerAvatar player={player} size="h-11 w-11" lazy />
               <div className="min-w-0 flex-1">
                 <p className="truncate font-medium text-text-primary">{player.full_name}</p>
                 <p className="truncate text-xs text-text-muted">

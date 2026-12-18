@@ -21,6 +21,10 @@ async def main(base_url):
     profile_requests = 0
     profile_failed = True
     old_search_started = asyncio.Event()
+    release_provider = asyncio.Event()
+    photo_started = asyncio.Event()
+    release_photo = asyncio.Event()
+    photos = []
     async def route_api(route):
         nonlocal profile_requests
         parsed = urlparse(route.request.url)
@@ -31,6 +35,8 @@ async def main(base_url):
             data = {"email":"test@example.test"}
         elif path == '/api/watchlist':
             data = rows
+        elif path == '/api/watchlist/import':
+            data = {**row, "transfermarkt_id": "3", "id": 201}
         elif path.endswith('/unseen-count'):
             data = {"count":0}
         elif path.endswith('/export'):
@@ -44,7 +50,21 @@ async def main(base_url):
             if query == 'slow':
                 old_search_started.set()
                 await asyncio.sleep(0.8)
-            data = [{**row,"source":"local","in_watchlist":True,"full_name":f"Result {query}"}]
+            if parse_qs(parsed.query).get("scope") == ["local"]:
+                data = [{**row,"source":"local","in_watchlist":True,"full_name":f"Result {query}"}]
+            elif query == "offline":
+                await release_provider.wait()
+                status = 503
+            elif query == "portraits":
+                data = [{**row, "id": None, "source": "transfermarkt", "transfermarkt_id": i,
+                         "full_name": f"External {i}"} for i in ("2", "3")]
+        elif path.startswith("/api/players/search/photo/"):
+            player_id = path.split("/")[-1]
+            photos.append(player_id)
+            if player_id == "3":
+                photo_started.set()
+                await release_photo.wait()
+            data = {"photo_url": None if player_id == "2" else f"{base_url}/favicon.png?id={player_id}"}
         await route.fulfill(status=status, content_type='application/json', body=json.dumps(data),
             headers={'Access-Control-Allow-Origin':'*'})
 
@@ -66,6 +86,10 @@ async def main(base_url):
             await page.get_by_role('button',name='Esporta dati').click()
         download = await download_info.value
         assert download.suggested_filename.startswith('wikiscout-')
+        assert not any('watchlistPdf' in url for url in requests)
+        async with page.expect_download() as pdf:
+            await page.get_by_role('button', name='Esporta database PDF').click()
+        assert (await pdf.value).suggested_filename.endswith('.pdf')
         search = page.get_by_placeholder('Cerca giocatore...')
         await search.fill('slow')
         await asyncio.wait_for(old_search_started.wait(),timeout=10)
@@ -73,9 +97,27 @@ async def main(base_url):
         await expect(page.get_by_text('Result fast',exact=True)).to_be_visible()
         await asyncio.sleep(1)
         await expect(page.get_by_text('Result slow',exact=True)).to_have_count(0)
+        await search.fill("offline")
+        await expect(page.get_by_text("Result offline", exact=True)).to_be_visible()
+        release_provider.set()
+        await expect(page.get_by_text("Transfermarkt non disponibile.")).to_be_visible()
+        await expect(page.get_by_text("Result offline", exact=True)).to_be_visible()
+        photos.clear()
+        await search.fill("portraits")
+        await asyncio.wait_for(photo_started.wait(), timeout=10)
+        await page.locator("header").get_by_role("button", name="+ Aggiungi").last.click()
+        await expect(page.get_by_text("Giocatore aggiunto.", exact=False)).to_be_visible()
+        release_photo.set()
+        await expect(page.locator('header img[src$="id=3"]')).to_be_visible()
+        assert photos.count("2") == photos.count("3") == 1, photos
         await search.fill('')
         await page.set_viewport_size({"width":1440,"height":900})
         await expect(page.locator('.ag-root')).to_be_visible()
+        name_filter = page.locator('.ag-floating-filter[col-id="full_name"] input').first
+        await name_filter.fill("Player 185")
+        await expect(page.locator('.ag-cell[col-id="full_name"]')).to_have_count(1)
+        await page.locator('.ag-selection-checkbox input').first.check()
+        await expect(page.get_by_role('button', name='Rimuovi selezionati')).to_be_visible()
         assert any('DesktopPlayersGrid' in url for url in requests)
         await page.goto(base_url+'/players/999')
         await expect(page.get_by_role('button',name='Riprova',exact=True)).to_be_visible()

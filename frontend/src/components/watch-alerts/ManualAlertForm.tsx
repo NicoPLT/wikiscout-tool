@@ -1,8 +1,10 @@
+import { usePlayerSearch } from '../../hooks/usePlayerSearch'
+import { PlayerAvatar } from '../PlayerAvatar'
 import { useEffect, useRef, useState } from 'react'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
 import { Spinner } from '../ui/Spinner'
-import { searchPlayers, importPlayerFromTransfermarkt } from '../../lib/playersApi'
+import { fetchTransfermarktPlayerPhoto, importPlayerFromTransfermarkt } from '../../lib/playersApi'
 import { createManualWatchAlert } from '../../lib/watchAlertsApi'
 import type { PlayerSearchResult } from '../../types/player'
 
@@ -12,33 +14,13 @@ interface ManualAlertFormProps {
 
 export function ManualAlertForm({ onCreated }: ManualAlertFormProps) {
   const [query, setQuery] = useState('')
-  const [results, setResults] = useState<PlayerSearchResult[]>([])
+  const { results, setResults, isSearching, searchError } = usePlayerSearch(query)
   const [isOpen, setIsOpen] = useState(false)
-  const [isSearching, setIsSearching] = useState(false)
   const [selected, setSelected] = useState<PlayerSearchResult | null>(null)
   const [note, setNote] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (query.trim().length < 2) {
-      setResults([])
-      setIsSearching(false)
-      return
-    }
-    setIsSearching(true)
-    const handle = setTimeout(() => {
-      searchPlayers(query.trim())
-        .then((data) => {
-          setResults(data)
-          setIsOpen(true)
-        })
-        .catch(() => setResults([]))
-        .finally(() => setIsSearching(false))
-    }, 350)
-    return () => clearTimeout(handle)
-  }, [query])
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -78,6 +60,11 @@ export function ManualAlertForm({ onCreated }: ManualAlertFormProps) {
       await createManualWatchAlert(playerId, note.trim())
       handleClearSelection()
       onCreated()
+      if (selected.transfermarkt_id && !selected.photo_url) {
+        void fetchTransfermarktPlayerPhoto(selected.transfermarkt_id)
+          .then(url => { if (url) onCreated() })
+          .catch(() => undefined)
+      }
     } catch {
       setError('Impossibile aggiungere la segnalazione in questo momento. Riprova.')
     } finally {
@@ -96,11 +83,7 @@ export function ManualAlertForm({ onCreated }: ManualAlertFormProps) {
         <div className="flex flex-col gap-3">
           <div className="flex items-center justify-between gap-3 rounded-md border border-border-subtle bg-bg-surface-hover px-3 py-2">
             <div className="flex items-center gap-3 overflow-hidden">
-              {selected.photo_url ? (
-                <img src={selected.photo_url} alt="" className="h-8 w-8 shrink-0 rounded-full object-cover" />
-              ) : (
-                <div className="h-8 w-8 shrink-0 rounded-full bg-bg-surface" />
-              )}
+              <PlayerAvatar player={selected} size="h-8 w-8" />
               <div className="min-w-0">
                 <p className="truncate text-sm text-text-primary">{selected.full_name}</p>
                 <p className="truncate text-xs text-text-muted">{selected.current_team ?? 'N/D'}</p>
@@ -136,30 +119,28 @@ export function ManualAlertForm({ onCreated }: ManualAlertFormProps) {
         <div ref={containerRef} className="relative">
           <input
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onFocus={() => results.length > 0 && setIsOpen(true)}
+            onChange={(e) => { setQuery(e.target.value); setIsOpen(true) }}
+            onFocus={() => setIsOpen(true)}
             placeholder="Cerca giocatore per nome..."
             className="w-full rounded-md border border-border-subtle bg-bg-surface-hover px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-accent-primary focus:outline-none"
           />
 
-          {isOpen && (isSearching || results.length > 0) && (
+          {isOpen && query.trim().length >= 2 && (
             <div className="absolute left-0 right-0 top-full z-20 mt-2 max-h-72 overflow-y-auto rounded-card border border-border-subtle bg-bg-surface shadow-lg">
               {isSearching && results.length === 0 && (
                 <div className="px-4 py-3 text-xs text-text-muted">
                   <Spinner size="sm" /> Ricerca in corso...
                 </div>
               )}
+              {searchError && <p className="px-4 py-2 text-xs text-text-muted">{searchError}</p>}
+              {!isSearching && !searchError && !results.length && <p className="px-4 py-2 text-xs text-text-muted">Nessun giocatore trovato.</p>}
               {results.map((player) => (
                 <button
                   key={`${player.source}-${player.id ?? player.transfermarkt_id}`}
                   onClick={() => handleSelect(player)}
                   className="flex w-full items-center gap-3 border-b border-border-subtle px-4 py-2.5 text-left last:border-b-0 hover:bg-bg-surface-hover"
                 >
-                  {player.photo_url ? (
-                    <img src={player.photo_url} alt="" className="h-8 w-8 shrink-0 rounded-full object-cover" />
-                  ) : (
-                    <div className="h-8 w-8 shrink-0 rounded-full bg-bg-surface-hover" />
-                  )}
+                  <PlayerAvatar player={player} size="h-8 w-8" />
                   <div className="min-w-0">
                     <p className="truncate text-sm text-text-primary">{player.full_name}</p>
                     <p className="truncate text-xs text-text-muted">

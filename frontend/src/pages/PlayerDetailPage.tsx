@@ -1,3 +1,4 @@
+import { PlayerAvatar } from '../components/PlayerAvatar'
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { AppLayout } from '../components/layout/AppLayout'
@@ -209,11 +210,7 @@ export function PlayerDetailPage() {
 
         <Card>
           <div className="flex flex-wrap items-center gap-5">
-            {player.photo_url ? (
-              <img src={player.photo_url} alt="" className="h-20 w-20 rounded-full object-cover" />
-            ) : (
-              <div className="h-20 w-20 rounded-full bg-bg-surface-hover" />
-            )}
+            <PlayerAvatar player={player} size="h-20 w-20" />
             <div className="flex-1">
               <h1 className="text-2xl text-text-primary">{player.full_name}</h1>
               <p className="mt-1 text-sm text-text-secondary">

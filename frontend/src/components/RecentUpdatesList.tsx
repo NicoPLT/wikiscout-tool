@@ -1,3 +1,4 @@
+import { PlayerAvatar } from './PlayerAvatar'
 import { Link } from 'react-router-dom'
 import type { RecentUpdateItem } from '../types/player'
 import { formatPct, formatRelativeUpdate } from '../lib/format'
@@ -17,11 +18,7 @@ export function RecentUpdatesList({ items }: { items: RecentUpdateItem[] }) {
               to={`/players/${item.player_id}`}
               className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0 hover:opacity-80"
             >
-              {item.photo_url ? (
-                <img src={item.photo_url} alt="" className="h-9 w-9 shrink-0 rounded-full object-cover" />
-              ) : (
-                <div className="h-9 w-9 shrink-0 rounded-full bg-bg-surface-hover" />
-              )}
+              <PlayerAvatar player={item} size="h-9 w-9" />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm text-text-primary">{item.full_name}</p>
                 <p className="truncate text-xs text-text-muted">{item.label}</p>

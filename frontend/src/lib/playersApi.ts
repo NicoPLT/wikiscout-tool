@@ -24,14 +24,24 @@ export async function fetchPlayerDetail(playerId: number): Promise<PlayerDetail>
   return data
 }
 
-export async function searchPlayers(query: string, signal?: AbortSignal): Promise<PlayerSearchResult[]> {
-  const { data } = await api.get<PlayerSearchResult[]>('/api/players/search', { params: { q: query }, signal })
+export async function searchPlayers(query: string, scope: 'local' | 'external', signal: AbortSignal): Promise<PlayerSearchResult[]> {
+  const { data } = await api.get<PlayerSearchResult[]>('/api/players/search', { params: { q: query, scope }, signal })
   return data
 }
 
-export async function fetchTransfermarktPlayerPhoto(transfermarktId: string, signal?: AbortSignal): Promise<string | null> {
-  const { data } = await api.get<{ photo_url: string | null }>(`/api/players/search/photo/${transfermarktId}`, { signal })
-  return data.photo_url
+// A quick import can overlap the autocomplete request. Keep the in-flight
+// lookup alive when the dropdown closes so the server can save the portrait.
+const portraits = new Map<string, Promise<string | null>>()
+
+export function fetchTransfermarktPlayerPhoto(id: string): Promise<string | null> {
+  const pending = portraits.get(id)
+  if (pending) return pending
+  const request = api.get<{ photo_url: string | null }>(`/api/players/search/photo/${id}`)
+    .then(({ data }) => data.photo_url)
+    .catch(() => null)
+    .finally(() => portraits.delete(id))
+  portraits.set(id, request)
+  return request
 }
 
 export async function addToWatchlist(playerId: number, notes?: string, tags?: string[]): Promise<PlayerDetail> {

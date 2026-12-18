@@ -8,7 +8,6 @@ import { exportWatchlist, fetchWatchlist } from '../lib/playersApi'
 import { LoadingStatus } from '../components/ui/LoadingStatus'
 import { requestErrorMessage } from '../lib/api'
 import { fetchTags } from '../lib/tagsApi'
-import { exportWatchlistPdf } from '../lib/watchlistPdf'
 import type { PlayerRow, Tag } from '../types/player'
 
 export function DashboardPage() {
@@ -63,7 +62,10 @@ export function DashboardPage() {
 
   async function downloadPdf() {
     setExportingPdf(true)
-    try { await exportWatchlistPdf(rows) }
+    try {
+      const { exportWatchlistPdf } = await import('../lib/watchlistPdf')
+      await exportWatchlistPdf(rows)
+    }
     catch { setError('Esportazione PDF non riuscita. Riprova.') }
     finally { setExportingPdf(false) }
   }

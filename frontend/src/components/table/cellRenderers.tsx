@@ -1,3 +1,4 @@
+import { PlayerAvatar } from '../PlayerAvatar'
 import type { ICellRendererParams } from 'ag-grid-community'
 import type { PlayerRow } from '../../types/player'
 import { formatCurrency, formatPct, formatRelativeUpdate } from '../../lib/format'
@@ -8,11 +9,7 @@ export function PlayerNameCellRenderer(params: ICellRendererParams<PlayerRow>) {
   if (!player) return null
   return (
     <div className="flex h-full items-center gap-2.5">
-      {player.photo_url ? (
-        <img src={player.photo_url} alt="" className="h-7 w-7 shrink-0 rounded-full object-cover" />
-      ) : (
-        <div className="h-7 w-7 shrink-0 rounded-full bg-bg-surface-hover" />
-      )}
+      <PlayerAvatar player={player} size="h-7 w-7" />
       <span className="truncate font-medium text-text-primary">{player.full_name}</span>
     </div>
   )

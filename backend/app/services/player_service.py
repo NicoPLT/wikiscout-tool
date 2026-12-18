@@ -33,6 +33,7 @@ from app.schemas.player import (
 )
 from app.schemas.tag import TagOut
 from app.scrapers import fotmob, sofascore, transfermarkt, transfermarkt_performance
+from app.services.portrait_service import cached_urls
 from app.services.cache_service import cache_delete_prefix, cache_get, cache_set
 
 logger = logging.getLogger(__name__)
@@ -148,73 +149,53 @@ def get_player_detail(db: Session, user_id: int, player_id: int) -> PlayerDetail
     )
 
 
-def search_all_players(db: Session, user_id: int, query: str) -> list[PlayerSearchResult]:
-    """Autocomplete: unisce i giocatori gia' nel nostro DB con una ricerca live
-    su Transfermarkt, cosi' lo scout puo' trovare e aggiungere QUALSIASI
-    giocatore reale, non solo quelli gia' importati. Nessun vincolo di
-    stagione (a differenza della vecchia integrazione API-Football).
-    """
-    stmt = select(Player).where(Player.full_name.ilike(f"%{query}%")).limit(20)
-    local_players = db.execute(stmt).scalars().all()
-
-    watchlisted_ids = set(
-        db.execute(select(Watchlist.player_id).where(Watchlist.user_id == user_id)).scalars().all()
-    )
-    known_transfermarkt_ids = set(
-        db.execute(select(Player.transfermarkt_id).where(Player.transfermarkt_id.is_not(None))).scalars().all()
-    )
-    # Nome dei giocatori gia' in watchlist di QUESTO utente: serve per
-    # escludere i candidati Transfermarkt che rappresentano lo stesso
-    # giocatore reale ma non hanno ancora un transfermarkt_id salvato in
-    # locale (es. giocatori del seed mock, o importati prima che questo
-    # campo esistesse) — senza questo controllo known_transfermarkt_ids da
-    # solo non basta a evitare di re-importarlo come riga duplicata.
-    watchlisted_names = {
-        name.strip().lower()
-        for name in db.execute(
-            select(Player.full_name)
-            .join(Watchlist, Watchlist.player_id == Player.id)
-            .where(Watchlist.user_id == user_id)
-        ).scalars()
-    }
-
-    results = [
-        PlayerSearchResult(
-            source="local",
-            id=p.id,
-            full_name=p.full_name,
-            current_team=p.current_team,
-            league=p.league,
-            photo_url=p.photo_url,
-            in_watchlist=p.id in watchlisted_ids,
+def search_all_players(
+    db: Session, user_id: int, query: str, scope: str = "all",
+) -> list[PlayerSearchResult]:
+    """The UI requests local and external results independently."""
+    results = []
+    if scope != "external":
+        stmt = (
+            select(Player.id, Player.transfermarkt_id, Player.full_name, Player.current_team,
+                   Player.league, Player.photo_url, Watchlist.id.label("watch_id"))
+            .outerjoin(Watchlist, (Watchlist.player_id == Player.id) & (Watchlist.user_id == user_id))
+            .where(Player.full_name.icontains(query.strip(), autoescape=True))
+            .order_by(Player.full_name, Player.id)
+            .limit(20)
         )
-        for p in local_players
-    ]
-
-    if len(query.strip()) >= 2:
-        for candidate in transfermarkt.search_players_transfermarkt(query):
-            tm_id = candidate["transfermarkt_id"]
-            if tm_id in known_transfermarkt_ids:
-                continue  # gia' rappresentato tra i risultati locali
-            if candidate["full_name"].strip().lower() in watchlisted_names:
-                continue  # stesso giocatore gia' in watchlist, solo senza transfermarkt_id risolto
-
-            results.append(
-                PlayerSearchResult(
-                    source="transfermarkt",
-                    transfermarkt_id=tm_id,
-                    full_name=candidate["full_name"],
-                    current_team=candidate["current_team"],
-                    league=None,
-                    photo_url=candidate["photo_url"],
-                    in_watchlist=False,
-                    position=candidate["position"],
-                    nationality=candidate["nationality"],
-                    market_value_eur=candidate["market_value_eur"],
-                )
+        results = [
+            PlayerSearchResult(
+                source="local", id=p.id, transfermarkt_id=p.transfermarkt_id,
+                full_name=p.full_name, current_team=p.current_team, league=p.league,
+                photo_url=p.photo_url, in_watchlist=p.watch_id is not None,
             )
+            for p in db.execute(stmt)
+        ]
 
-    return results[:20]
+    if scope != "local" and len(query.strip()) >= 2 and len(results) < 20:
+        candidates = transfermarkt.search_players_transfermarkt(query)
+        if candidates:
+            ids = {c["transfermarkt_id"] for c in candidates}
+            names = {c["full_name"].strip().lower() for c in candidates}
+            normalized = func.lower(func.trim(Player.full_name))
+            known = set(db.scalars(select(Player.transfermarkt_id).where(Player.transfermarkt_id.in_(ids))))
+            watched = set(db.scalars(
+                select(normalized).join_from(Player, Watchlist, Watchlist.player_id == Player.id)
+                .where(Watchlist.user_id == user_id, normalized.in_(names))
+            ))
+            for candidate in candidates:
+                tm_id = candidate["transfermarkt_id"]
+                if tm_id in known or candidate["full_name"].strip().lower() in watched:
+                    continue
+                known.add(tm_id)
+                results.append(PlayerSearchResult(source="transfermarkt", league=None, **candidate))
+
+    results = results[:20]
+    urls = cached_urls(db, [p.transfermarkt_id for p in results if p.transfermarkt_id and not p.photo_url])
+    for player in results:
+        if player.transfermarkt_id and not player.photo_url:
+            player.photo_url = urls.get(player.transfermarkt_id)
+    return results
 
 
 def import_player_from_transfermarkt(
@@ -229,6 +210,7 @@ def import_player_from_transfermarkt(
     photo_url: str | None,
 ) -> Player | None:
     """Save search metadata immediately; the persistent worker enriches it later."""
+    photo_url = photo_url or cached_urls(db, [transfermarkt_id]).get(transfermarkt_id)
     existing = db.execute(
         select(Player).where(Player.transfermarkt_id == transfermarkt_id)
     ).scalar_one_or_none()

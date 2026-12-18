@@ -1,3 +1,4 @@
+import { PlayerAvatar } from '../PlayerAvatar'
 import { useNavigate } from 'react-router-dom'
 import { Card } from '../ui/Card'
 import { hexToRgba } from '../../lib/ratingScale'
@@ -17,11 +18,7 @@ export function WatchAlertCard({ player, alerts, onDismiss }: WatchAlertCardProp
   return (
     <Card>
       <div className="flex items-start gap-4">
-        {player.photo_url ? (
-          <img src={player.photo_url} alt="" className="h-12 w-12 shrink-0 rounded-full object-cover" />
-        ) : (
-          <div className="h-12 w-12 shrink-0 rounded-full bg-bg-surface-hover" />
-        )}
+        <PlayerAvatar player={player} size="h-12 w-12" />
         <div className="min-w-0 flex-1">
           <button
             onClick={() => navigate(`/players/${player.id}`)}

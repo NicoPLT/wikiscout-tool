@@ -1,3 +1,5 @@
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
@@ -20,7 +22,7 @@ from app.schemas.player import (
 )
 from app.services import player_service
 from app.scrapers.errors import SourceUnavailable
-from app.scrapers import transfermarkt
+from app.services.portrait_service import resolve_portrait
 
 router = APIRouter(prefix="/api", tags=["players"])
 
@@ -146,11 +148,15 @@ def delete_from_watchlist(
 @router.get("/players/search", response_model=list[PlayerSearchResult])
 def search_players(
     q: str = Query(min_length=1),
+    scope: Literal["all", "local", "external"] = "all",
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> list[PlayerSearchResult]:
+    user_id = current_user.id
+    if scope == "external":
+        db.rollback()  # release the auth connection before waiting for Transfermarkt
     try:
-        return player_service.search_all_players(db, current_user.id, q)
+        return player_service.search_all_players(db, user_id, q, scope)
     except SourceUnavailable as exc:
         # Do not disguise an upstream outage as a successful search with no
         # candidates: the client can now ask the scout to retry instead.
@@ -160,12 +166,15 @@ def search_players(
 @router.get("/players/search/photo/{transfermarkt_id}")
 def get_transfermarkt_player_photo(
     transfermarkt_id: str,
+    db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> dict[str, str | None]:
     # This stays authenticated: it prevents the app becoming an unrestricted
     # proxy for an external image/profile service.
     del current_user
-    return {"photo_url": transfermarkt.get_player_photo_transfermarkt(transfermarkt_id)}
+    if not transfermarkt_id.isdecimal() or len(transfermarkt_id) > 50:
+        raise HTTPException(status_code=422, detail="ID Transfermarkt non valido")
+    return {"photo_url": resolve_portrait(db, transfermarkt_id)}
 
 
 @router.get("/players/{player_id}/seasons", response_model=list[PlayerSeasonOption])

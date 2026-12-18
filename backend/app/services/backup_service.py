@@ -12,6 +12,7 @@ from app.db import base  # noqa: F401
 from app.db.base_class import Base
 
 BACKUP_VERSION = 1
+_TRANSIENT_TABLES = {"job_leases", "portrait_cache"}
 
 
 def _json_value(value):
@@ -37,7 +38,7 @@ def export_data(db):
 def _export_snapshot(db):
     tables = {}
     for table in Base.metadata.sorted_tables:
-        if table.name == "job_leases":
+        if table.name in _TRANSIENT_TABLES:
             continue
         columns = [c for c in table.columns if c.name != "hashed_password"]
         rows = [dict(row) for row in db.execute(select(*columns)).mappings()]
@@ -50,7 +51,7 @@ def restore_data(db, payload):
     """Restore into an empty, migrated database; never overwrite existing data."""
     if payload.get("version") != BACKUP_VERSION:
         raise ValueError("Versione backup non supportata")
-    tables = [t for t in Base.metadata.sorted_tables if t.name != "job_leases"]
+    tables = [t for t in Base.metadata.sorted_tables if t.name not in _TRANSIENT_TABLES]
     if set(payload.get("tables", {})) != {t.name for t in tables}:
         raise ValueError("Backup incompleto o schema non compatibile")
     for table in tables:
