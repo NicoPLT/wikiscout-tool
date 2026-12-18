@@ -48,8 +48,8 @@ export function LivePage() {
             </p>
           </div>
           <div className="flex-1">
-            {loading ? <LoadingStatus phase="data" message="Caricamento della watchlist..." />
-              : <PlayersGrid rows={rows} tags={[]} onRowRemoved={() => {}} onTagAssigned={() => {}} readOnly />}
+            {loading ? <LoadingStatus phase="live" message="Caricamento della watchlist..." />
+              : !error && <PlayersGrid rows={rows} tags={[]} onRowRemoved={() => {}} onTagAssigned={() => {}} readOnly />}
           </div>
         </Card>
       </div>

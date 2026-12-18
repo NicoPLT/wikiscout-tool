@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type PropsWithChildren } from 'react'
 import { fetchMe, login as loginRequest } from '../lib/authApi'
+import { useMatch } from 'react-router-dom'
 import { clearToken, getToken, requestErrorMessage } from '../lib/api'
 
 interface AuthState {
@@ -15,6 +16,7 @@ interface AuthState {
 const AuthContext = createContext<AuthState | undefined>(undefined)
 
 export function AuthProvider({ children }: PropsWithChildren) {
+  const isLive = !!useMatch('/live')
   const [email, setEmail] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -48,9 +50,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
   }, [])
 
   useEffect(() => {
-    retry()
+    if (!isLive) retry()
     return () => restoreController.current?.abort()
-  }, [retry])
+  }, [retry, isLive])
 
   async function login(emailInput: string, password: string) {
     restoreController.current?.abort()

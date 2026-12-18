@@ -31,6 +31,8 @@ class Scenario:
         self.login_status = 200
         self.tags_status = 200
         self.watchlist_status = 200
+        self.live_failures = []
+        self.live_headers = []
         self.legacy_login = False
         self.me_gate = None
         self.tags_gate = None
@@ -48,6 +50,12 @@ class Scenario:
             status, data = self.login_status, {"access_token": TOKEN}
             if not self.legacy_login:
                 data["email"] = EMAIL
+        elif path == "/api/live/watchlist":
+            self.live_headers.append(route.request.headers)
+            status = self.live_failures.pop(0) if self.live_failures else 200
+            if status == 0:
+                return await route.abort()
+            data = [ROW]
         elif path == "/api/watchlist":
             status, data = self.watchlist_status, [ROW]
         elif path == "/api/tags":
@@ -86,6 +94,28 @@ async def assert_dashboard(page):
 async def main(base_url):
     async with async_playwright() as playwright:
         browser = await playwright.chromium.launch(headless=True)
+
+        scenario = Scenario()
+        scenario.live_failures = [0, 503]
+        context, page = await new_page(browser, scenario)
+        await page.goto(base_url + "/live")
+        await expect(page.get_by_text("Startup Player", exact=True)).to_be_visible(timeout=10000)
+        assert scenario.paths == ["/api/live/watchlist"] * 3
+        assert all("authorization" not in headers for headers in scenario.live_headers)
+        await expect(page.get_by_role("alert")).to_have_count(0)
+        await context.close()
+        print("PASS: public watchlist recovers from network and startup failures without login")
+
+        scenario = Scenario()
+        scenario.live_failures = [404]
+        context, page = await new_page(browser, scenario, saved=False)
+        await page.goto(base_url + "/live")
+        await expect(page.get_by_role("alert")).to_contain_text("watchlist")
+        assert len(scenario.live_headers) == 1
+        await page.get_by_role("button", name="Riprova", exact=True).click()
+        await assert_dashboard(page)
+        await context.close()
+        print("PASS: public watchlist allows manual retry after a permanent error")
 
         # A temporary auth outage preserves the token and can be retried.
         scenario = Scenario()

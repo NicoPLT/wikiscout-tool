@@ -5,7 +5,7 @@ import { Spinner } from './Spinner'
 
 interface LoadingStatusProps {
   message: string
-  phase?: 'access' | 'data' | 'screen'
+  phase?: 'access' | 'data' | 'live' | 'screen'
   fullScreen?: boolean
 }
 
@@ -24,7 +24,9 @@ export function LoadingStatus({ message, phase = 'screen', fullScreen = false }:
   }, [startedAt])
 
   const duration = `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}`
-  const explanation = phase === 'access'
+  const explanation = phase === 'live'
+    ? 'Dopo un periodo di inattività il server può impiegare circa un minuto a riavviarsi. In caso di interruzione temporanea riproviamo automaticamente.'
+    : phase === 'access'
     ? elapsed >= 60
       ? 'L’accesso sta richiedendo più tempo del solito. Stiamo ancora aspettando la risposta: se non arriva, potrai riprovare.'
       : 'Dopo un periodo di inattività il servizio deve riavviarsi. In quel caso l’attesa è di circa un minuto; può variare.'
