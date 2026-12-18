@@ -8,7 +8,7 @@ import { assignPlayerTag } from '../../lib/tagsApi'
 import { formatCurrency, formatPct } from '../../lib/format'
 import { hexToRgba } from '../../lib/ratingScale'
 import { TagBadge } from '../tags/TagBadge'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 
 interface PlayersMobileListProps {
   rows: PlayerRow[]
@@ -28,11 +28,15 @@ interface PlayersMobileListProps {
 export function PlayersMobileList({ rows, tags, onTagAssigned, onRequestRemove, readOnly = false }: PlayersMobileListProps) {
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
+  // Match the desktop grid's initial order without changing the source rows.
+  const sortedRows = useMemo(() => [...rows].sort((a, b) =>
+    (b.market_value_eur ?? -1) - (a.market_value_eur ?? -1)
+  ), [rows])
   const term = query.trim().toLowerCase()
   const visible = readOnly && term
-    ? rows.filter(p => [p.full_name, p.current_team, p.league, p.position, p.tag?.name]
+    ? sortedRows.filter(p => [p.full_name, p.current_team, p.league, p.position, p.tag?.name]
       .some(value => value?.toLowerCase().includes(term)))
-    : rows
+    : sortedRows
 
   if (rows.length === 0) {
     return (

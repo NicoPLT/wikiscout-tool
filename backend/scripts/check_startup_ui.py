@@ -33,6 +33,7 @@ class Scenario:
         self.watchlist_status = 200
         self.live_failures = []
         self.live_headers = []
+        self.live_rows = [ROW]
         self.legacy_login = False
         self.me_gate = None
         self.tags_gate = None
@@ -55,7 +56,7 @@ class Scenario:
             status = self.live_failures.pop(0) if self.live_failures else 200
             if status == 0:
                 return await route.abort()
-            data = [ROW]
+            data = self.live_rows
         elif path == "/api/watchlist":
             status, data = self.watchlist_status, [ROW]
         elif path == "/api/tags":
@@ -97,6 +98,12 @@ async def main(base_url):
 
         scenario = Scenario()
         scenario.live_failures = [0, 503]
+        scenario.live_rows = [
+            ROW,
+            dict(ROW, id=2, full_name="Low Player", market_value_eur=500_000),
+            dict(ROW, id=3, full_name="Top Player", market_value_eur=10_000_000),
+            dict(ROW, id=4, full_name="Zero Player", market_value_eur=0, current_team="Other"),
+        ]
         context, page = await new_page(browser, scenario)
         await page.goto(base_url + "/live")
         await expect(page.get_by_text("Startup Player", exact=True)).to_be_visible(timeout=10000)
@@ -108,12 +115,15 @@ async def main(base_url):
             assert await page.locator("main").evaluate("el => el.scrollWidth === el.clientWidth")
             await expect(page.locator("aside")).to_be_hidden()
         search = page.get_by_role("searchbox")
+        names = page.get_by_text("Player", exact=False)
+        await expect(names).to_have_text(["Top Player", "Low Player", "Zero Player", "Startup Player"])
         await search.fill("unknown club")
         await expect(page.get_by_text("Nessun giocatore trovato.")).to_be_visible()
         await search.fill("test club")
+        await expect(names).to_have_text(["Top Player", "Low Player", "Startup Player"])
         await assert_dashboard(page)
-        await page.locator("summary").click()
-        await expect(page.get_by_text("Presenze", exact=True)).to_be_visible()
+        await page.locator("summary").first.click()
+        await expect(page.get_by_text("Presenze", exact=True).first).to_be_visible()
         await context.close()
         print("PASS: public watchlist recovers from network and startup failures without login")
 
